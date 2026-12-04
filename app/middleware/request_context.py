@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 
 from fastapi import Request, Response
+from fastapi.responses import JSONResponse
 
 from app.observability.metrics import HTTP_REQUEST_DURATION_SECONDS, HTTP_REQUESTS_TOTAL
 
@@ -87,6 +88,14 @@ async def request_context_middleware(
                 }
             },
         )
-        raise
+        return JSONResponse(
+            status_code=500,
+            content={
+                "request_id": request_id,
+                "status": "error",
+                "error": {"type": "internal_error", "message": "Something went wrong. Please retry later."},
+            },
+            headers={REQUEST_ID_HEADER: request_id},
+        )
     finally:
         request_id_var.reset(token)

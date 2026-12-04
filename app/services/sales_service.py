@@ -1,3 +1,5 @@
+import os
+
 SALES_DATA = [
     {"product": "Laptop", "region": "North", "units_sold": 10, "unit_price": 1200.0},
     {"product": "Laptop", "region": "South", "units_sold": 8, "unit_price": 1200.0},
@@ -7,11 +9,22 @@ SALES_DATA = [
     {"product": "Keyboard", "region": "South", "units_sold": 35, "unit_price": 50.0},
 ]
 
+
+class SalesServiceError(Exception):
+    """Raised when sales data cannot be read."""
+
+
+def check_sales_data_available() -> None:
+    if os.getenv("SIMULATE_SALES_OUTAGE") == "true":
+        raise SalesServiceError("Sales data source is unavailable")
+
+
 def calculate_revenue(sale: dict) -> float:
     return sale["units_sold"] * sale["unit_price"]
 
 
 def get_total_sales() -> float:
+    check_sales_data_available()
     total = 0.0
     for sale in SALES_DATA:
         total += calculate_revenue(sale)
@@ -19,6 +32,7 @@ def get_total_sales() -> float:
 
 
 def get_revenue_by_product() -> dict[str, float]:
+    check_sales_data_available()
     revenue_by_product: dict[str, float] = {}
     for sale in SALES_DATA:
         product = sale["product"]
