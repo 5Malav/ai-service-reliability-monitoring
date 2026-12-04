@@ -8,5 +8,6 @@ class AskRequest(BaseModel):
 
 
 class AskResponse(BaseModel):
+    request_id: str
     status: str
     response: str
