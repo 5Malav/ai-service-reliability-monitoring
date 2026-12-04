@@ -7,6 +7,8 @@ from contextvars import ContextVar
 
 from fastapi import Request, Response
 
+from app.observability.metrics import HTTP_REQUEST_DURATION_SECONDS, HTTP_REQUESTS_TOTAL
+
 logger = logging.getLogger(__name__)
 
 REQUEST_ID_HEADER = "X-Request-ID"
@@ -25,6 +27,26 @@ def resolve_request_id(incoming_id: str | None) -> str:
     return str(uuid.uuid4())
 
 
+def get_endpoint_label(request: Request) -> str:
+    route = request.scope.get("route")
+    return getattr(route, "path", "unmatched")
+
+
+def record_request_metrics(request: Request, status_code: int, latency_seconds: float) -> None:
+    endpoint = get_endpoint_label(request)
+    outcome = "success" if status_code < 400 else "failure"
+    HTTP_REQUESTS_TOTAL.labels(
+        method=request.method,
+        endpoint=endpoint,
+        status_code=str(status_code),
+        outcome=outcome,
+    ).inc()
+    HTTP_REQUEST_DURATION_SECONDS.labels(
+        method=request.method,
+        endpoint=endpoint,
+    ).observe(latency_seconds)
+
+
 async def request_context_middleware(
     request: Request,
     call_next: Callable[[Request], Awaitable[Response]],
@@ -34,7 +56,8 @@ async def request_context_middleware(
     start_time = time.perf_counter()
     try:
         response = await call_next(request)
-        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        latency_seconds = time.perf_counter() - start_time
+        record_request_metrics(request, response.status_code, latency_seconds)
         level = logging.WARNING if response.status_code >= 400 else logging.INFO
         logger.log(
             level,
@@ -44,14 +67,15 @@ async def request_context_middleware(
                     "method": request.method,
                     "endpoint": request.url.path,
                     "status_code": response.status_code,
-                    "latency_ms": latency_ms,
+                    "latency_ms": round(latency_seconds * 1000, 2),
                 }
             },
         )
         response.headers[REQUEST_ID_HEADER] = request_id
         return response
     except Exception:
-        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        latency_seconds = time.perf_counter() - start_time
+        record_request_metrics(request, 500, latency_seconds)
         logger.exception(
             "request_failed",
             extra={
@@ -59,7 +83,7 @@ async def request_context_middleware(
                     "method": request.method,
                     "endpoint": request.url.path,
                     "status_code": 500,
-                    "latency_ms": latency_ms,
+                    "latency_ms": round(latency_seconds * 1000, 2),
                 }
             },
         )
