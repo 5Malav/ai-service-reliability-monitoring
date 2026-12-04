@@ -1,4 +1,8 @@
+import logging
+
 from app.services import sales_service
+
+logger = logging.getLogger(__name__)
 
 INTENT_KEYWORDS = {
     "sales_report": ["report", "summary", "overview"],
@@ -46,4 +50,13 @@ def build_answer(intent: str) -> str:
 
 def process_question(question: str) -> str:
     intent = detect_intent(question)
+    logger.info(
+        "intent_detected",
+        extra={"fields": {"intent": intent, "question_length": len(question)}},
+    )
+    if intent == "unsupported":
+        logger.warning(
+            "unsupported_question",
+            extra={"fields": {"question_length": len(question)}},
+        )
     return build_answer(intent)
